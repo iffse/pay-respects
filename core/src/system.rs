@@ -140,7 +140,21 @@ pub fn get_packages(
 		}
 		"nix" => {
 			let packages: Vec<String>;
-			if data.executables.contains(&"nix-locate".to_string()) {
+			if data.executables.contains(&"command-not-found".to_string()) {
+				let result =
+				command_output_or_error(shell, &format!("command-not-found {}",  executable));
+				if result.is_empty() || result.contains("command not found") {
+					return None;
+				}
+				 packages = result
+					.lines()
+					.skip(2)
+					//i feel like this you can do this is in a better way but i just dont know how
+					.map(|line|  { 	let mut sline = line.trim().to_string();
+						sline.replace_range(0..12, "");
+						 return sline })
+					.collect();
+			} else if data.executables.contains(&"nix-locate".to_string()) {
 				let result =
 					command_output(shell, &format!("nix-locate --regex 'bin/{}$'", executable));
 				if result.is_empty() {
