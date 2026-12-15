@@ -159,47 +159,108 @@ pub fn user_config_path() -> String {
 
 #[cfg(windows)]
 fn msys2_conv_path(p: &str) -> std::io::Result<String> {
-	std::process::Command::new("cygpath")
+	let output = std::process::Command::new("cygpath")
 		.arg("-w")
 		.arg(p)
-		.output()
-		.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+		.output()?;
+	if !output.status.success() {
+		return Err(std::io::Error::other("cygpath failed"));
+	}
+	let converted = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+	if converted.is_empty() {
+		return Err(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"cygpath returned an empty path",
+		));
+	}
+	Ok(converted)
 }
 #[cfg(windows)]
 fn is_msystem() -> bool {
-	std::env::var("MSYSTEM").is_ok()
+	std::env::var_os("MSYSTEM").is_some_and(|value| !value.is_empty())
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_windows_style_path(path: &str) -> bool {
+	let bytes = path.as_bytes();
+	(bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+		|| path.starts_with(r"\\")
 }
 
 #[cfg(windows)]
 fn path_env() -> String {
-	if is_msystem() {
-		String::from_utf8_lossy(
-			&std::process::Command::new("bash")
-				.arg("-c")
-				.arg("echo $PATH")
-				.output()
-				.unwrap()
-				.stdout,
-		)
-		.trim()
-		.to_owned()
-	} else {
-		std::env::var("PATH").unwrap()
-	}
+	// Git Bash passes PATH to native Windows processes in Windows form
+	// (`;`-separated), so read it directly instead of asking `bash`, which
+	// may resolve to WSL's bash.exe.
+	std::env::var("PATH").unwrap_or_default()
 }
 
 #[cfg(windows)]
 pub fn path_env_sep() -> &'static str {
-	if is_msystem() { ":" } else { ";" }
+	";"
 }
 
 #[cfg(windows)]
 pub fn path_convert(path: &str) -> String {
-	if is_msystem() {
-		msys2_conv_path(path).expect("Failed to convert path for msys")
-	} else {
-		path.to_owned()
+	if !is_msystem() || is_windows_style_path(path) {
+		return path.to_owned();
 	}
+	msys2_conv_path(path).unwrap_or_else(|_| path.to_owned())
+}
+
+#[cfg(windows)]
+fn resolve_shell_path(shell: &str) -> String {
+	if !is_msystem() || shell.contains('/') || shell.contains('\\') {
+		return shell.to_owned();
+	}
+
+	let requested = shell.trim_end_matches(".exe").to_ascii_lowercase();
+	if let Some(exepath) = std::env::var_os("EXEPATH") {
+		let base = path_convert(&exepath.to_string_lossy());
+		let candidate = std::path::Path::new(&base).join(format!("{}.exe", requested));
+		if candidate.is_file() {
+			return candidate.to_string_lossy().into_owned();
+		}
+	}
+
+	for variable in ["SHELL", "BASH"] {
+		let Ok(candidate) = std::env::var(variable) else {
+			continue;
+		};
+		let matches_shell = std::path::Path::new(&candidate)
+			.file_name()
+			.and_then(|name| name.to_str())
+			.is_some_and(|name| {
+				name.trim_end_matches(".exe")
+					.eq_ignore_ascii_case(&requested)
+			});
+		if !matches_shell {
+			continue;
+		}
+		let converted = path_convert(&candidate);
+		if std::path::Path::new(&converted).is_file() {
+			return converted;
+		}
+		if !converted.to_ascii_lowercase().ends_with(".exe") {
+			let with_extension = format!("{}.exe", converted);
+			if std::path::Path::new(&with_extension).is_file() {
+				return with_extension;
+			}
+		}
+	}
+
+	shell.to_owned()
+}
+
+#[cfg(not(windows))]
+fn resolve_shell_path(shell: &str) -> String {
+	shell.to_owned()
+}
+
+/// Build a shell command, resolving bare shell names to Git Bash when running
+/// under MSYSTEM on Windows instead of letting Windows pick System32's bash.
+pub fn shell_command(shell: &str) -> std::process::Command {
+	std::process::Command::new(resolve_shell_path(shell))
 }
 
 #[cfg(windows)]
@@ -221,4 +282,32 @@ fn path_env() -> String {
 #[cfg(not(windows))]
 pub fn path_env_sep() -> &'static str {
 	":"
+}
+
+#[cfg(test)]
+mod tests {
+	use super::is_windows_style_path;
+	#[cfg(not(windows))]
+	use super::{path_env_sep, resolve_shell_path};
+
+	#[test]
+	fn detects_windows_style_paths() {
+		assert!(is_windows_style_path("C:\\Users\\name"));
+		assert!(is_windows_style_path("c:/Users/name"));
+		assert!(is_windows_style_path(r"\\server\share"));
+		assert!(!is_windows_style_path("/usr/bin/bash"));
+		assert!(!is_windows_style_path("bash"));
+	}
+
+	#[cfg(not(windows))]
+	#[test]
+	fn uses_platform_path_separator() {
+		assert_eq!(path_env_sep(), ":");
+	}
+
+	#[cfg(not(windows))]
+	#[test]
+	fn keeps_shell_name_outside_windows_msystem() {
+		assert_eq!(resolve_shell_path("bash"), "bash");
+	}
 }
