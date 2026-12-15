@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use colored::Colorize;
 use pay_respects_select::{Choice, select};
+use pay_respects_utils::files::shell_command;
 use pay_respects_utils::strings::{format_prefix, print_error, remove_color_codes};
 
 use crate::config;
@@ -275,7 +276,7 @@ pub fn run_suggestion(data: &Data, command: &str) -> std::process::ExitStatus {
 			.stderr(Stdio::inherit())
 			.status()
 			.expect("failed to execute process"),
-		None => std::process::Command::new(shell)
+		None => shell_command(shell)
 			.arg("-c")
 			.arg(command)
 			.stdout(stderr())
@@ -323,7 +324,7 @@ fn get_suggestion_error(data: &Data, command: &str) -> Result<(), String> {
 			.env("LC_ALL", "C")
 			.output()
 			.expect("failed to execute process"),
-		None => std::process::Command::new(shell)
+		None => shell_command(shell)
 			.arg("-c")
 			.arg(command)
 			.env("LC_ALL", "C")

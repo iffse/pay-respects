@@ -1,10 +1,10 @@
 use crate::data::Data;
 use crate::shell::command_output_or_error;
 use crate::shell::{command_output, elevate};
+use pay_respects_utils::files::shell_command;
 use pay_respects_utils::strings::{format_prefix, print_warning, unexpected_format};
 
 use std::io::stderr;
-use std::process::Command;
 use std::process::Stdio;
 
 use crate::config::InstallMethod;
@@ -284,7 +284,7 @@ pub fn install_package(data: &mut Data, package_manager: &str, install: &str) ->
 	};
 	eprintln!("{}", output.color(color));
 
-	let result = Command::new(shell)
+	let result = shell_command(&shell)
 		.arg("-c")
 		.arg(install)
 		.stdout(stderr())

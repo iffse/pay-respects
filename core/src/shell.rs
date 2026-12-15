@@ -1,4 +1,5 @@
 use askama::Template;
+use pay_respects_utils::files::shell_command;
 use pay_respects_utils::lists::{alias_skip_expand, blocking_commands, privilege_list};
 use pay_respects_utils::shell::{
 	ShellType, detect_shell_type, get_shell_type as get_global_shell_type, normalize_shell_type,
@@ -19,7 +20,7 @@ use pay_respects_utils::remove_env_var;
 
 /// Run the command without any shell configuration files (noprofile, norc)
 fn clean_shell_command(shell: &str, command: &str) -> std::process::Command {
-	let mut cmd = std::process::Command::new(shell);
+	let mut cmd = shell_command(shell);
 	match get_global_shell_type() {
 		ShellType::Bash => {
 			cmd.arg("--noprofile").arg("--norc").arg("-c").arg(command);

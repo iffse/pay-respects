@@ -55,7 +55,7 @@ pub fn cmd_regex(regex: &str, command: &str) -> String {
 
 /// Runs a shell command and returns whether it exited successfully.
 pub fn command_succeeds(shell: &str, command: &str) -> bool {
-	std::process::Command::new(shell)
+	shell_command(shell)
 		.arg("-c")
 		.arg(command)
 		.stdin(std::process::Stdio::null())
@@ -69,7 +69,7 @@ pub fn command_succeeds(shell: &str, command: &str) -> bool {
 /// Returns the output of a shell command as a vector of strings
 /// Each string is a line of output
 pub fn eval_shell_command(shell: &str, command: &str) -> Vec<String> {
-	let output = std::process::Command::new(shell)
+	let output = shell_command(shell)
 		.arg("-c")
 		.arg(command)
 		.output()
