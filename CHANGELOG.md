@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Modules inherit the terminal's standard input, so the AI module's first-run
+consent prompt no longer fails on macOS with "Failed to initialize input
+reader" (github #157).
+
 ## [0.9.0]
 
 ### Added

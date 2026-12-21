@@ -242,6 +242,10 @@ pub fn module_output(data: &Data, module: &str) -> Option<Vec<String>> {
 		.env("_PR_LAST_COMMAND", last_command)
 		.env("_PR_ERROR_MSG", error_msg)
 		.env("_PR_EXECUTABLES", executables)
+		// Modules may prompt the user (e.g. AI consent). `output()` would give
+		// them a null stdin, making crossterm fall back to `/dev/tty`, which
+		// cannot be polled on macOS ("Failed to initialize input reader").
+		.stdin(Stdio::inherit())
 		.stderr(Stdio::inherit())
 		.output()
 		.expect("failed to execute process");
